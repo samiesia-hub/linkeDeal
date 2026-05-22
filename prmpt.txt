@@ -1,0 +1,7 @@
+i have a project with some friends and my task is to build backend with one mates 
+the idea is just an app like LinkedIn but it linked the investors and the startups 
+so in the app we are gonna add an ai model or an api to anylse  the startups work and idea from a pdf or they chat with it so the explain thier idea to it , and that ai do classify each startup by "merite" , and for the investore he can also chat with the ai if he is searshing ffor a spescific idea or some kind of ideas and theme 
+i want a chat between the startup and the investor if they wanna talk about a deal or something 
+and for the dashboard i want for:
+* Invesrtore : like facebook home page he scrole and see the startup tha are there and he can filtre by (price ,theme ,etc) ,and also 
+*Startup h
