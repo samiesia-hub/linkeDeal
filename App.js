@@ -1,16 +1,16 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { 
-  StyleSheet, 
-  Text, 
-  View, 
-  ScrollView, 
-  FlatList, 
-  TextInput, 
-  TouchableOpacity, 
-  SafeAreaView, 
-  StatusBar, 
-  Modal, 
-  Animated, 
+import {
+  StyleSheet,
+  Text,
+  View,
+  ScrollView,
+  FlatList,
+  TextInput,
+  TouchableOpacity,
+  SafeAreaView,
+  StatusBar,
+  Modal,
+  Animated,
   ActivityIndicator,
   Dimensions,
   Platform,
@@ -21,6 +21,18 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
+import * as DocumentPicker from 'expo-document-picker';
+
+// Helper to format bytes to human readable sizes
+const formatBytes = (bytes) => {
+  if (bytes === undefined || bytes === null || isNaN(bytes)) return '';
+  if (bytes === 0) return '0 B';
+  const k = 1024;
+  const dm = 1;
+  const sizes = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+};
 
 // =========================================================================
 // TRANSLATIONS
@@ -217,8 +229,18 @@ const initialProfile = {
   employees: '12'
 };
 
+const initialChatbotMessages = [
+  {
+    id: 'cb-1',
+    sender: 'bot',
+    text: "Hello founder! 👋 I am your Linkedeal AI Assistant. I can help analyze your pitch, explain ESG metrics, prepare for VC meetings, or improve your AI Score.\n\nBonjour fondateur ! 👋 Je suis votre assistant IA Linkedeal. Je peux vous aider à analyser votre pitch, expliquer les critères ESG, préparer vos réunions avec les investisseurs ou améliorer votre score IA.",
+    time: '10:00 AM'
+  }
+];
+
 export function AppProvider({ children }) {
   const [projects, setProjects] = useState(initialProjects);
+  const [chatbotMessages, setChatbotMessages] = useState(initialChatbotMessages);
   const [investors, setInvestors] = useState(initialInvestors);
   const [chats, setChats] = useState(initialChats);
   const [notifications, setNotifications] = useState(initialNotifications);
@@ -227,7 +249,7 @@ export function AppProvider({ children }) {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
   const totalProjects = projects.length;
-  const avgScore = projects.length > 0 
+  const avgScore = projects.length > 0
     ? Math.round(projects.reduce((acc, curr) => acc + curr.score, 0) / projects.length)
     : 0;
   const investorCount = investors.length;
@@ -313,6 +335,20 @@ export function AppProvider({ children }) {
     setInvestors(prev => prev.map(i => i.id === investorId ? { ...i, chatInitiated: true } : i));
   };
 
+  const addMessageToChatbot = (text, sender, pdfName = undefined, pdfSize = undefined, pdfUri = undefined) => {
+    const timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const newMsg = {
+      id: `cb-${Date.now()}`,
+      sender,
+      text,
+      time: timeString,
+      pdfName,
+      pdfSize,
+      pdfUri
+    };
+    setChatbotMessages(prev => [...prev, newMsg]);
+  };
+
   return (
     <AppContext.Provider value={{
       projects, setProjects, addProject, updateProject, deleteProject,
@@ -322,7 +358,8 @@ export function AppProvider({ children }) {
       profile, setProfile,
       language, setLanguage,
       isLoggedIn, setIsLoggedIn,
-      totalProjects, avgScore, investorCount
+      totalProjects, avgScore, investorCount,
+      chatbotMessages, setChatbotMessages, addMessageToChatbot
     }}>
       {children}
     </AppContext.Provider>
@@ -349,14 +386,14 @@ function AppButton({ title, onPress, type = 'primary', style, textStyle, icon, l
   }
 
   return (
-    <TouchableOpacity 
+    <TouchableOpacity
       style={[
-        styles.btnBase, 
-        buttonStyle, 
+        styles.btnBase,
+        buttonStyle,
         style,
         (disabled || loading) && styles.btnDisabled
-      ]} 
-      onPress={onPress} 
+      ]}
+      onPress={onPress}
       activeOpacity={0.8}
       disabled={disabled || loading}
     >
@@ -390,7 +427,7 @@ function AppInput({ label, placeholder, value, onChangeText, secureTextEntry, ke
     <View style={[styles.inputContainer, style]}>
       {label && <Text style={styles.inputLabel}>{label}</Text>}
       <View style={[
-        styles.inputWrapper, 
+        styles.inputWrapper,
         isFocused && styles.inputWrapperFocused,
         error && styles.inputWrapperError
       ]}>
@@ -460,26 +497,26 @@ function WelcomeScreen({ navigation }) {
         <Text style={styles.welcomeBrand}>Linkedeal</Text>
         <Text style={styles.welcomeTagline}>Elevate Your Idea. Secure Your Capital.</Text>
       </View>
-      
+
       <View style={styles.welcomeBottomCard}>
         <Text style={styles.welcomeIntroText}>
           The premium intelligence-driven matching platform for modern startup founders seeking early-stage venture funding.
         </Text>
-        
-        <AppButton 
-          title="Sign In to Dashboard" 
+
+        <AppButton
+          title="Sign In to Dashboard"
           onPress={() => navigation.navigate('Login')}
           style={styles.welcomePrimaryBtn}
           icon="log-in-outline"
         />
-        
-        <AppButton 
-          title="Register Your Startup" 
+
+        <AppButton
+          title="Register Your Startup"
           onPress={() => navigation.navigate('Register')}
           type="outline"
           style={styles.welcomeSecondaryBtn}
         />
-        
+
         <Text style={styles.welcomeFooterText}>By continuing, you agree to our Terms of Service</Text>
       </View>
     </SafeAreaView>
@@ -497,7 +534,7 @@ function LoginScreen({ navigation }) {
     let newErrors = {};
     if (!email) newErrors.email = 'Email address is required';
     else if (!/\S+@\S+\.\S+/.test(email)) newErrors.email = 'Invalid email address format';
-    
+
     if (!password) newErrors.password = 'Password is required';
     else if (password.length < 6) newErrors.password = 'Password must be at least 6 characters';
 
@@ -518,14 +555,14 @@ function LoginScreen({ navigation }) {
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.loginBackArrow}>
             <Ionicons name="arrow-back" size={24} color="#0F52BA" />
           </TouchableOpacity>
-          
+
           <View style={styles.loginHeaderGroup}>
             <Text style={styles.authTitle}>Welcome Back</Text>
             <Text style={styles.authSub}>Enter your credentials to manage your business applications</Text>
           </View>
-          
+
           <View style={styles.authForm}>
-            <AppInput 
+            <AppInput
               label="Startup Email"
               placeholder="e.g. founder@company.com"
               value={email}
@@ -534,8 +571,8 @@ function LoginScreen({ navigation }) {
               keyboardType="email-address"
               error={errors.email}
             />
-            
-            <AppInput 
+
+            <AppInput
               label="Secure Password"
               placeholder="••••••••"
               value={password}
@@ -544,17 +581,17 @@ function LoginScreen({ navigation }) {
               icon="lock-closed-outline"
               error={errors.password}
             />
-            
+
             <TouchableOpacity style={styles.forgotBtn}>
               <Text style={styles.forgotText}>Forgot password?</Text>
             </TouchableOpacity>
 
-            <AppButton 
-              title="Authenticate Account" 
+            <AppButton
+              title="Authenticate Account"
               onPress={handleLogin}
               style={{ marginTop: 15 }}
             />
-            
+
             <View style={styles.authSwitchRow}>
               <Text style={styles.authSwitchLabel}>Don't have an account? </Text>
               <TouchableOpacity onPress={() => navigation.navigate('Register')}>
@@ -627,14 +664,14 @@ function RegisterScreen({ navigation }) {
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.loginBackArrow}>
             <Ionicons name="arrow-back" size={24} color="#0F52BA" />
           </TouchableOpacity>
-          
+
           <View style={styles.loginHeaderGroup}>
             <Text style={styles.authTitle}>Create Founder Account</Text>
             <Text style={styles.authSub}>Register your business to begin connecting with validated investors</Text>
           </View>
-          
+
           <View style={styles.authForm}>
-            <AppInput 
+            <AppInput
               label="Startup Business Name"
               placeholder="e.g. EcoGrid Technologies"
               value={startupName}
@@ -642,8 +679,8 @@ function RegisterScreen({ navigation }) {
               icon="business-outline"
               error={errors.startupName}
             />
-            
-            <AppInput 
+
+            <AppInput
               label="Founder / CEO Name"
               placeholder="e.g. Jane Doe"
               value={founderName}
@@ -652,7 +689,7 @@ function RegisterScreen({ navigation }) {
               error={errors.founderName}
             />
 
-            <AppInput 
+            <AppInput
               label="Corporate Email"
               placeholder="e.g. contact@ecogrid.io"
               value={email}
@@ -661,8 +698,8 @@ function RegisterScreen({ navigation }) {
               keyboardType="email-address"
               error={errors.email}
             />
-            
-            <AppInput 
+
+            <AppInput
               label="Secure Account Password"
               placeholder="••••••••"
               value={password}
@@ -671,10 +708,10 @@ function RegisterScreen({ navigation }) {
               icon="lock-closed-outline"
               error={errors.password}
             />
-            
+
             <View style={styles.inputContainer}>
               <Text style={styles.inputLabel}>Business Sector / Domain</Text>
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={styles.dropdownBtn}
                 onPress={() => setShowDomainSelector(true)}
               >
@@ -684,7 +721,7 @@ function RegisterScreen({ navigation }) {
               </TouchableOpacity>
             </View>
 
-            <AppInput 
+            <AppInput
               label="Country / City Headquarter"
               placeholder="e.g. Paris, France"
               value={city}
@@ -693,12 +730,12 @@ function RegisterScreen({ navigation }) {
               error={errors.city}
             />
 
-            <AppButton 
-              title="Create Founder Profile" 
+            <AppButton
+              title="Create Founder Profile"
               onPress={handleRegister}
               style={{ marginTop: 20 }}
             />
-            
+
             <View style={styles.authSwitchRow}>
               <Text style={styles.authSwitchLabel}>Already registered? </Text>
               <TouchableOpacity onPress={() => navigation.navigate('Login')}>
@@ -722,7 +759,7 @@ function RegisterScreen({ navigation }) {
               data={domains}
               keyExtractor={(item) => item}
               renderItem={({ item }) => (
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={[styles.modalSheetItem, domain === item && styles.modalSheetItemActive]}
                   onPress={() => {
                     setDomain(item);
@@ -749,7 +786,7 @@ function HomeTab({ navigation, setActiveTab }) {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={styles.dashboardContainer} showsVerticalScrollIndicator={false}>
-        
+
         <View style={styles.welcomeBanner}>
           <View style={{ flex: 1 }}>
             <Text style={styles.bannerGreeting}>Welcome back, founder </Text>
@@ -762,15 +799,15 @@ function HomeTab({ navigation, setActiveTab }) {
         </View>
 
         {activeAlert && (
-          <TouchableOpacity 
+          <TouchableOpacity
             style={[styles.tickerNotification, { backgroundColor: activeAlert.read ? '#F1F5F9' : '#EFF6FF', borderColor: activeAlert.read ? '#E2E8F0' : '#DBEAFE' }]}
             onPress={() => navigation.navigate('Notifications')}
           >
-            <Ionicons 
-              name={activeAlert.type === 'investor' ? 'people' : (activeAlert.type === 'ai' ? 'pulse' : 'notifications')} 
-              size={18} 
-              color={activeAlert.type === 'investor' ? '#0F52BA' : '#10B981'} 
-              style={{ marginRight: 8 }} 
+            <Ionicons
+              name={activeAlert.type === 'investor' ? 'people' : (activeAlert.type === 'ai' ? 'pulse' : 'notifications')}
+              size={18}
+              color={activeAlert.type === 'investor' ? '#0F52BA' : '#10B981'}
+              style={{ marginRight: 8 }}
             />
             <Text style={[styles.tickerNotificationText, { color: activeAlert.read ? '#475569' : '#1E40AF' }]} numberOfLines={1}>
               {activeAlert.title}: {activeAlert.message}
@@ -781,7 +818,7 @@ function HomeTab({ navigation, setActiveTab }) {
 
         <Text style={styles.sectionHeading}>Business Statistics</Text>
         <View style={styles.statsGridRow}>
-          
+
           <AppCard style={styles.statsGridCard} onPress={() => setActiveTab('Projects')}>
             <View style={[styles.statsCardIconCircle, { backgroundColor: '#EFF6FF' }]}>
               <Ionicons name="folder-open" size={22} color="#0F52BA" />
@@ -811,8 +848,8 @@ function HomeTab({ navigation, setActiveTab }) {
           <View style={{ flex: 1, paddingRight: 10 }}>
             <Text style={styles.dashBannerTitle}>Linkedeal AI Scoring v1.1</Text>
             <Text style={styles.dashBannerSub}>Upload your formal business proposal in PDF format to receive instant structural analysis and sector benchmarking score.</Text>
-            <AppButton 
-              title="Launch AI Analysis" 
+            <AppButton
+              title="Launch AI Analysis"
               onPress={() => navigation.navigate('AddProject')}
               type="primary"
               style={{ paddingVertical: 10, alignSelf: 'flex-start', marginTop: 10 }}
@@ -822,12 +859,6 @@ function HomeTab({ navigation, setActiveTab }) {
           <Ionicons name="hardware-chip-outline" size={80} color="#DBEAFE" style={styles.dashBannerFloatIcon} />
         </AppCard>
       </ScrollView>
-      <TouchableOpacity 
-        style={styles.chatbotFloat}
-        onPress={() => Alert.alert('Linkdeal AI Assistant', 'Hello founder! How can I help you today?')}
-      >
-        <Ionicons name="chatbubble-ellipses" size={28} color="#FFFFFF" />
-      </TouchableOpacity>
     </View>
   );
 }
@@ -849,8 +880,8 @@ function ProjectsTab({ navigation }) {
           <Ionicons name="briefcase-outline" size={64} color="#94A3B8" />
           <Text style={styles.emptyTitle}>No Published Projects</Text>
           <Text style={styles.emptySub}>Get started by uploading your business plan and receiving your AI Score.</Text>
-          <AppButton 
-            title="Create New Project" 
+          <AppButton
+            title="Create New Project"
             onPress={() => navigation.navigate('AddProject')}
             style={{ marginTop: 20 }}
             icon="add-circle"
@@ -863,7 +894,7 @@ function ProjectsTab({ navigation }) {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.listScrollContent}
           renderItem={({ item }) => (
-            <AppCard 
+            <AppCard
               style={styles.projectListCard}
               onPress={() => navigation.navigate('ProjectDetails', { projectId: item.id })}
             >
@@ -881,7 +912,7 @@ function ProjectsTab({ navigation }) {
                   <Ionicons name="grid-outline" size={14} color="#64748B" style={{ marginRight: 4 }} />
                   <Text style={styles.projectMetaText}>{item.domain}</Text>
                 </View>
-                
+
                 <View style={styles.projectMetaTag}>
                   <Ionicons name="wallet-outline" size={14} color="#64748B" style={{ marginRight: 4 }} />
                   <Text style={styles.projectMetaText}>{item.budget}</Text>
@@ -910,15 +941,15 @@ function ChatTab({ navigation }) {
 
   const filteredChats = chats.filter(c => {
     const inv = getInvestorInfo(c.investorId);
-    return inv.name?.toLowerCase().includes(search.toLowerCase()) || 
-           inv.representative?.toLowerCase().includes(search.toLowerCase());
+    return inv.name?.toLowerCase().includes(search.toLowerCase()) ||
+      inv.representative?.toLowerCase().includes(search.toLowerCase());
   });
 
   return (
     <View style={styles.listContainer}>
       <View style={styles.chatSearchBox}>
         <Ionicons name="search" size={18} color="#64748B" style={{ marginRight: 8 }} />
-        <TextInput 
+        <TextInput
           style={styles.chatSearchInput}
           placeholder="Search conversation..."
           placeholderTextColor="#94A3B8"
@@ -944,7 +975,7 @@ function ChatTab({ navigation }) {
           renderItem={({ item }) => {
             const inv = getInvestorInfo(item.investorId);
             return (
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={[styles.chatRowItem, item.unread && styles.chatRowItemUnread]}
                 onPress={() => {
                   markChatAsRead(item.id);
@@ -963,8 +994,8 @@ function ChatTab({ navigation }) {
                     <Text style={styles.chatRowTime}>{item.time}</Text>
                   </View>
                   <Text style={styles.chatRowRepName}>Rep: {inv.representative}</Text>
-                  <Text 
-                    style={[styles.chatRowLastMsg, item.unread && styles.chatRowLastMsgUnread]} 
+                  <Text
+                    style={[styles.chatRowLastMsg, item.unread && styles.chatRowLastMsgUnread]}
                     numberOfLines={1}
                   >
                     {item.lastMessage}
@@ -993,11 +1024,11 @@ function InvestorsTab({ navigation }) {
 
   const handleScheduleMeeting = (investor) => {
     setMeetingScheduling(true);
-    
+
     setTimeout(() => {
       setMeetingScheduling(false);
       setSelectedInvestor(null);
-      
+
       addNotification({
         title: 'Meeting Scheduled!',
         message: `Meeting successfully set up with ${investor.representative} (${investor.name}). Check email.`,
@@ -1013,7 +1044,7 @@ function InvestorsTab({ navigation }) {
       setTimeout(() => {
         const mockInvestorGreeting = `Hi, I accepted your calendar request for ${investor.name}. I reviewed your credentials and would love to dive deeper here.`;
         initiateChatFromInvestor(investor.id, mockInvestorGreeting);
-        
+
         addNotification({
           title: 'Investor Conversation Started!',
           message: `${investor.representative} from ${investor.name} accepted meeting and initiated chat contact!`,
@@ -1068,26 +1099,26 @@ function InvestorsTab({ navigation }) {
                   <Text style={styles.investorMetricLabel}>INTENDED BUDGET</Text>
                   <Text style={styles.investorMetricValue}>{item.amount}</Text>
                 </View>
-                
+
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   {isChatUnlocked ? (
-                    <TouchableOpacity 
-                      style={[styles.chatBtnCircle, { marginRight: 8 }]} 
+                    <TouchableOpacity
+                      style={[styles.chatBtnCircle, { marginRight: 8 }]}
                       onPress={() => navigation.navigate('ChatScreen', { chatId: associatedChat.id })}
                     >
                       <Ionicons name="chatbubbles" size={20} color="#0F52BA" />
                     </TouchableOpacity>
                   ) : (
-                    <TouchableOpacity 
-                      style={[styles.chatBtnCircle, styles.chatBtnCircleLocked, { marginRight: 8 }]} 
+                    <TouchableOpacity
+                      style={[styles.chatBtnCircle, styles.chatBtnCircleLocked, { marginRight: 8 }]}
                       onPress={handleLockedChatPrompt}
                     >
                       <Ionicons name="lock-closed" size={18} color="#94A3B8" />
                     </TouchableOpacity>
                   )}
 
-                  <AppButton 
-                    title="View Profile" 
+                  <AppButton
+                    title="View Profile"
                     onPress={() => setSelectedInvestor(item)}
                     type="outline"
                     style={styles.viewProfileBtnInline}
@@ -1118,7 +1149,7 @@ function InvestorsTab({ navigation }) {
                   </View>
                   <Text style={styles.sheetFirmTitle}>{selectedInvestor.name}</Text>
                   <Text style={styles.sheetRepLabel}>{selectedInvestor.representative} • Senior Managing Partner</Text>
-                  
+
                   <View style={styles.sheetMatchTag}>
                     <Ionicons name="flame" size={16} color="#EF4444" style={{ marginRight: 4 }} />
                     <Text style={styles.sheetMatchVal}>Match Index: {selectedInvestor.matchScore}</Text>
@@ -1152,8 +1183,8 @@ function InvestorsTab({ navigation }) {
                   </View>
                 </View>
 
-                <AppButton 
-                  title="Request Strategic Meeting" 
+                <AppButton
+                  title="Request Strategic Meeting"
                   onPress={() => handleScheduleMeeting(selectedInvestor)}
                   style={{ marginTop: 20, marginBottom: 20 }}
                   icon="calendar"
@@ -1182,7 +1213,7 @@ function SettingsTab({ navigation }) {
   const { profile, setProfile, language, setLanguage, setIsLoggedIn } = useContext(AppContext);
   const [founderName, setFounderName] = useState(profile.founder);
   const [email, setEmail] = useState(profile.email);
-  
+
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [passFeedback, setPassFeedback] = useState('');
@@ -1217,7 +1248,7 @@ function SettingsTab({ navigation }) {
       setPassFeedback(t.passwordMin);
       return;
     }
-    
+
     setPassFeedback(t.passwordChanged);
     setOldPassword('');
     setNewPassword('');
@@ -1230,8 +1261,8 @@ function SettingsTab({ navigation }) {
       t.signOutMsg,
       [
         { text: t.cancel, style: 'cancel' },
-        { 
-          text: t.confirmLogout, 
+        {
+          text: t.confirmLogout,
           style: 'destructive',
           onPress: () => {
             setIsLoggedIn(false);
@@ -1244,23 +1275,23 @@ function SettingsTab({ navigation }) {
 
   return (
     <ScrollView contentContainerStyle={styles.detailScrollContent} showsVerticalScrollIndicator={false}>
-      
+
       <Text style={styles.detailsSectionHeading}>{t.editIdentity}</Text>
       <AppCard style={styles.descriptionCard}>
-        <AppInput 
+        <AppInput
           label={t.founderName}
           value={founderName}
           onChangeText={setFounderName}
           icon="person"
         />
-        <AppInput 
+        <AppInput
           label={t.corporateEmail}
           value={email}
           onChangeText={setEmail}
           icon="mail"
           keyboardType="email-address"
         />
-        <AppButton 
+        <AppButton
           title={t.saveProfile}
           onPress={handleUpdateProfile}
           style={{ marginTop: 10 }}
@@ -1270,7 +1301,7 @@ function SettingsTab({ navigation }) {
 
       <Text style={styles.detailsSectionHeading}>{t.changeCredentials}</Text>
       <AppCard style={styles.descriptionCard}>
-        <AppInput 
+        <AppInput
           label={t.currentPassword}
           placeholder="••••••••"
           secureTextEntry
@@ -1278,7 +1309,7 @@ function SettingsTab({ navigation }) {
           onChangeText={setOldPassword}
           icon="lock-closed"
         />
-        <AppInput 
+        <AppInput
           label={t.newPassword}
           placeholder="••••••••"
           secureTextEntry
@@ -1287,7 +1318,7 @@ function SettingsTab({ navigation }) {
           icon="lock-open"
         />
         {passFeedback ? <Text style={styles.passwordFeedbackText}>{passFeedback}</Text> : null}
-        <AppButton 
+        <AppButton
           title={t.updatePassword}
           onPress={handleUpdatePassword}
           type="outline"
@@ -1303,13 +1334,13 @@ function SettingsTab({ navigation }) {
             <Text style={styles.toggleSub}>{t.currently}: {language}</Text>
           </View>
           <View style={styles.languageToggleContainer}>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={[styles.langSelectBtn, language === 'English' && styles.langSelectBtnActive]}
               onPress={() => setLanguage('English')}
             >
               <Text style={[styles.langSelectBtnText, language === 'English' && styles.langSelectBtnTextActive]}>EN</Text>
             </TouchableOpacity>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={[styles.langSelectBtn, language === 'French' && styles.langSelectBtnActive]}
               onPress={() => setLanguage('French')}
             >
@@ -1317,9 +1348,9 @@ function SettingsTab({ navigation }) {
             </TouchableOpacity>
           </View>
         </View>
-        
+
         <View style={[styles.dividerLine, { marginVertical: 12 }]} />
-        
+
         <View style={styles.settingToggleItem}>
           <View>
             <Text style={styles.toggleTitle}>{t.security}</Text>
@@ -1329,7 +1360,7 @@ function SettingsTab({ navigation }) {
         </View>
       </AppCard>
 
-      <AppButton 
+      <AppButton
         title={t.signOut}
         onPress={handleLogout}
         type="danger"
@@ -1374,12 +1405,12 @@ function MainScreen({ navigation }) {
 
   const getHeaderTitle = () => {
     switch (activeTab) {
-      case 'Home':      return t.portal;
-      case 'Projects':  return t.myProjects;
-      case 'Chat':      return t.inbox;
+      case 'Home': return t.portal;
+      case 'Projects': return t.myProjects;
+      case 'Chat': return t.inbox;
       case 'Investors': return t.capital;
-      case 'Settings':  return t.settings;
-      default:          return t.portal;
+      case 'Settings': return t.settings;
+      default: return t.portal;
     }
   };
 
@@ -1387,11 +1418,18 @@ function MainScreen({ navigation }) {
     <SafeAreaView style={styles.safeContainer}>
       <ExpoStatusBar style="dark" />
       <AppHeader title={getHeaderTitle()} navigation={navigation} showBack={false} />
-      
+
       <View style={{ flex: 1 }}>
         {renderActiveTabContent()}
+        <TouchableOpacity
+          style={styles.chatbotFloat}
+          onPress={() => navigation.navigate('Chatbot')}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="chatbubble-ellipses" size={28} color="#FFFFFF" />
+        </TouchableOpacity>
       </View>
-      
+
       <View style={styles.bottomTabBar}>
         <TouchableOpacity style={styles.tabBarItem} onPress={() => setActiveTab('Home')}>
           <Ionicons name={activeTab === 'Home' ? 'home' : 'home-outline'} size={22} color={activeTab === 'Home' ? '#0F52BA' : '#64748B'} />
@@ -1480,22 +1518,22 @@ function AddProjectScreen({ navigation }) {
           <Text style={[styles.emptySub, { textAlign: 'center', marginTop: 8, marginBottom: 24, lineHeight: 22 }]}>
             Startup accounts on Linkedeal are limited to exactly **one active project** at a time to maintain high-quality investor matches.
           </Text>
-          
+
           <AppCard style={{ width: '100%', padding: 16, backgroundColor: '#FFFFFF', borderColor: '#E2E8F0', borderWidth: 1 }}>
             <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B', textTransform: 'uppercase' }}>CURRENT ACTIVE PROJECT</Text>
             <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A', marginTop: 6 }}>{existingProject.title}</Text>
             <Text style={{ fontSize: 13, color: '#0F52BA', fontWeight: '600', marginTop: 4 }}>{existingProject.domain} • AI Score: {existingProject.score}/100</Text>
           </AppCard>
 
-          <AppButton 
-            title="View Active Project Details" 
+          <AppButton
+            title="View Active Project Details"
             onPress={() => navigation.navigate('ProjectDetails', { projectId: existingProject.id })}
             style={{ width: '100%', marginTop: 20 }}
             icon="eye-outline"
           />
-          
-          <AppButton 
-            title="Go Back to Dashboard" 
+
+          <AppButton
+            title="Go Back to Dashboard"
             onPress={() => navigation.goBack()}
             type="outline"
             style={{ width: '100%', marginTop: 10 }}
@@ -1510,17 +1548,17 @@ function AddProjectScreen({ navigation }) {
     <SafeAreaView style={styles.safeContainer}>
       <ExpoStatusBar style="dark" />
       <AppHeader title="Add New Project" navigation={navigation} showBack={true} />
-      
+
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.scrollFormContent} keyboardShouldPersistTaps="handled">
-          
+
           <View style={styles.addProjectProgressRow}>
             <View style={[styles.progressStepLine, { backgroundColor: '#0F52BA' }]} />
             <View style={styles.progressStepLine} />
           </View>
           <Text style={styles.formSectionSub}>Step 1 of 2: Basic Project Parameters</Text>
-          
-          <AppInput 
+
+          <AppInput
             label="Project Title"
             placeholder="e.g. Smart Irrigation System"
             value={title}
@@ -1528,7 +1566,7 @@ function AddProjectScreen({ navigation }) {
             icon="bulb-outline"
             error={errors.title}
           />
-          
+
           <View style={styles.inputContainer}>
             <Text style={styles.inputLabel}>Business Sector Domain</Text>
             <TouchableOpacity style={styles.dropdownBtn} onPress={() => setShowDomainSelector(true)}>
@@ -1538,7 +1576,7 @@ function AddProjectScreen({ navigation }) {
             </TouchableOpacity>
           </View>
 
-          <AppInput 
+          <AppInput
             label="Funding Target Needed"
             placeholder="e.g. $150,000"
             value={budget}
@@ -1573,8 +1611,8 @@ function AddProjectScreen({ navigation }) {
             {errors.description && <Text style={styles.inputErrorText}>{errors.description}</Text>}
           </View>
 
-          <AppButton 
-            title="Continue to Document Upload" 
+          <AppButton
+            title="Continue to Document Upload"
             onPress={handleContinue}
             style={{ marginTop: 15, marginBottom: 40 }}
             icon="arrow-forward-outline"
@@ -1596,7 +1634,7 @@ function AddProjectScreen({ navigation }) {
               data={domains}
               keyExtractor={(item) => item}
               renderItem={({ item }) => (
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={[styles.modalSheetItem, domain === item && styles.modalSheetItemActive]}
                   onPress={() => { setDomain(item); setShowDomainSelector(false); }}
                 >
@@ -1622,7 +1660,7 @@ function AddProjectScreen({ navigation }) {
               data={phases}
               keyExtractor={(item) => item}
               renderItem={({ item }) => (
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={[styles.modalSheetItem, phase === item && styles.modalSheetItemActive]}
                   onPress={() => { setPhase(item); setShowPhaseSelector(false); }}
                 >
@@ -1681,8 +1719,8 @@ function UploadPDFScreen({ navigation, route }) {
       setAnalyzeProgress((prev) => {
         if (prev >= 100) {
           clearInterval(interval);
-          
-          const genScore = Math.floor(Math.random() * (95 - 85 + 1)) + 85; 
+
+          const genScore = Math.floor(Math.random() * (95 - 85 + 1)) + 85;
           let strengths = [];
           let weaknesses = [];
           let recommendations = [];
@@ -1761,7 +1799,7 @@ function UploadPDFScreen({ navigation, route }) {
           };
 
           addProject(finalProject);
-          
+
           addNotification({
             title: 'AI Analysis Complete!',
             message: `Your project ${projectInfo.title} completed scanning. Quality score: ${genScore}/100.`,
@@ -1782,7 +1820,7 @@ function UploadPDFScreen({ navigation, route }) {
     <SafeAreaView style={styles.safeContainer}>
       <ExpoStatusBar style="dark" />
       <AppHeader title="Upload Pitch Document" navigation={navigation} showBack={true} />
-      
+
       <View style={styles.uploadMainWrapper}>
         <View style={styles.addProjectProgressRow}>
           <View style={[styles.progressStepLine, { backgroundColor: '#0F52BA' }]} />
@@ -1796,7 +1834,7 @@ function UploadPDFScreen({ navigation, route }) {
             Linkedeal utilizes structural natural language processing models to index and score your startup proposal based on feasibility, scalability, and target market sizing.
           </Text>
 
-          <TouchableOpacity 
+          <TouchableOpacity
             style={[
               styles.dropzoneContainer,
               fakeFile && styles.dropzoneContainerSelected,
@@ -1835,16 +1873,16 @@ function UploadPDFScreen({ navigation, route }) {
             )}
           </TouchableOpacity>
 
-          <AppButton 
-            title="Perform Linkedeal AI Analysis" 
+          <AppButton
+            title="Perform Linkedeal AI Analysis"
             onPress={handleAIAnalysis}
             style={{ marginTop: 25 }}
             icon="hardware-chip-outline"
             disabled={!fakeFile || uploading || analyzing}
           />
-          
-          <AppButton 
-            title="Cancel" 
+
+          <AppButton
+            title="Cancel"
             onPress={() => navigation.goBack()}
             type="outline"
             style={{ marginTop: 10 }}
@@ -1860,12 +1898,12 @@ function UploadPDFScreen({ navigation, route }) {
               <ActivityIndicator size="large" color="#0F52BA" />
               <Text style={styles.scannerTitle}>Linkedeal AI Scoring System</Text>
               <Text style={styles.scannerSub}>Evaluating proposal metrics, checking regulatory alignment, and assessing target market financial models...</Text>
-              
+
               <View style={styles.progressBarBg}>
                 <View style={[styles.progressBarFill, { width: `${analyzeProgress}%` }]} />
               </View>
               <Text style={styles.scannerProgressText}>{analyzeProgress}% Complete</Text>
-              
+
               <View style={styles.liveConsoleLogBox}>
                 <Text style={styles.consoleText}>[SYSTEM] Opening index file: {fakeFile.name}</Text>
                 {analyzeProgress > 20 && <Text style={styles.consoleText}>[METRICS] Parsing executive summary structure...</Text>}
@@ -1909,26 +1947,26 @@ function ProjectDetailsScreen({ navigation, route }) {
     <SafeAreaView style={styles.safeContainer}>
       <ExpoStatusBar style="dark" />
       <AppHeader title={project.title} navigation={navigation} showBack={true} />
-      
+
       <ScrollView contentContainerStyle={styles.detailScrollContent} showsVerticalScrollIndicator={false}>
-        
+
         <AppCard style={styles.detailsHeroCard}>
           <View style={styles.detailsHeaderRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.detailsTitle}>{project.title}</Text>
               <Text style={styles.detailsDomainText}>{project.domain} • {project.phase}</Text>
             </View>
-            <TouchableOpacity 
-              style={styles.detailsScoreBox} 
+            <TouchableOpacity
+              style={styles.detailsScoreBox}
               onPress={() => navigation.navigate('AIScore', { project })}
             >
               <Text style={[styles.detailsScoreVal, { color: getScoreColor(project.score) }]}>{project.score}</Text>
               <Text style={styles.detailsScoreLabel}>AI SCORE</Text>
             </TouchableOpacity>
           </View>
-          
+
           <View style={styles.dividerLine} />
-          
+
           <View style={styles.detailsGridRow}>
             <View style={styles.detailsGridCol}>
               <Text style={styles.detailsColLabel}>TARGET BUDGET</Text>
@@ -1947,7 +1985,7 @@ function ProjectDetailsScreen({ navigation, route }) {
         <Text style={styles.detailsSectionHeading}>Project Abstract</Text>
         <AppCard style={styles.descriptionCard}>
           <Text style={styles.descriptionParagraph}>{project.description}</Text>
-          
+
           {project.pdfName && (
             <View style={styles.pdfFileAttachedRow}>
               <Ionicons name="document-text" size={24} color="#0F52BA" />
@@ -1984,21 +2022,21 @@ function ProjectDetailsScreen({ navigation, route }) {
         </AppCard>
 
         <View style={styles.detailsActionButtonsContainer}>
-          <AppButton 
-            title="Edit Project Details" 
+          <AppButton
+            title="Edit Project Details"
             onPress={() => navigation.navigate('EditProject', { projectId: project.id })}
             type="outline"
             style={{ flex: 1, marginRight: 10 }}
             icon="create-outline"
           />
-          <AppButton 
-            title="Full AI Insights" 
+          <AppButton
+            title="Full AI Insights"
             onPress={() => navigation.navigate('AIScore', { project })}
             style={{ flex: 1 }}
             icon="pulse"
           />
         </View>
-        
+
       </ScrollView>
     </SafeAreaView>
   );
@@ -2007,7 +2045,7 @@ function ProjectDetailsScreen({ navigation, route }) {
 // 9. AI SCORE SCREEN
 function AIScoreScreen({ navigation, route }) {
   const { project } = route.params;
-  const [activeTab, setActiveTab] = useState('strengths'); 
+  const [activeTab, setActiveTab] = useState('strengths');
 
   const getScoreGrade = (score) => {
     if (score >= 90) return { title: 'Exceptional Proposal', desc: 'Highly scalable architecture, addressing immediate pain points with sound unit economics.', color: '#10B981' };
@@ -2021,12 +2059,12 @@ function AIScoreScreen({ navigation, route }) {
     <SafeAreaView style={styles.safeContainer}>
       <ExpoStatusBar style="dark" />
       <AppHeader title="Linkedeal AI Evaluation" navigation={navigation} showBack={true} />
-      
+
       <ScrollView contentContainerStyle={styles.aiReportContainer} showsVerticalScrollIndicator={false}>
-        
+
         <AppCard style={styles.radialScoreHero}>
           <Text style={styles.radialScoreTopTitle}>BENCHMARK QUALITY REPORT</Text>
-          
+
           <View style={[styles.radialCircleBorder, { borderColor: grade.color }]}>
             <Text style={[styles.radialCircleValueText, { color: grade.color }]}>{project.score}</Text>
             <Text style={styles.radialCircleLabelText}>Percentile</Text>
@@ -2037,7 +2075,7 @@ function AIScoreScreen({ navigation, route }) {
         </AppCard>
 
         <View style={styles.tabButtonGroupContainer}>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={[styles.tabButtonElement, activeTab === 'strengths' && styles.tabButtonElementActive]}
             onPress={() => setActiveTab('strengths')}
           >
@@ -2045,7 +2083,7 @@ function AIScoreScreen({ navigation, route }) {
             <Text style={[styles.tabButtonElementText, activeTab === 'strengths' && styles.tabButtonElementTextActive]}>Strengths</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity 
+          <TouchableOpacity
             style={[styles.tabButtonElement, activeTab === 'weaknesses' && styles.tabButtonElementActive]}
             onPress={() => setActiveTab('weaknesses')}
           >
@@ -2053,7 +2091,7 @@ function AIScoreScreen({ navigation, route }) {
             <Text style={[styles.tabButtonElementText, activeTab === 'weaknesses' && styles.tabButtonElementTextActive]}>Weaknesses</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity 
+          <TouchableOpacity
             style={[styles.tabButtonElement, activeTab === 'recommendations' && styles.tabButtonElementActive]}
             onPress={() => setActiveTab('recommendations')}
           >
@@ -2100,8 +2138,8 @@ function AIScoreScreen({ navigation, route }) {
           )}
         </AppCard>
 
-        <AppButton 
-          title="Return to Portal" 
+        <AppButton
+          title="Return to Portal"
           onPress={() => navigation.popTo('Main')}
           type="outline"
           style={{ marginVertical: 20 }}
@@ -2163,8 +2201,8 @@ function EditProjectScreen({ navigation, route }) {
       'Are you absolutely sure you want to permanently delete this project? This will clear all AI scores and interested investor data.',
       [
         { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Delete Permanently', 
+        {
+          text: 'Delete Permanently',
           style: 'destructive',
           onPress: () => {
             deleteProject(project.id);
@@ -2180,20 +2218,20 @@ function EditProjectScreen({ navigation, route }) {
     <SafeAreaView style={styles.safeContainer}>
       <ExpoStatusBar style="dark" />
       <AppHeader title={`Edit: ${project?.title}`} navigation={navigation} showBack={true} />
-      
+
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.scrollFormContent} keyboardShouldPersistTaps="handled">
-          
+
           <Text style={styles.formSectionSub}>Modify Project Specifications</Text>
-          
-          <AppInput 
+
+          <AppInput
             label="Project Title"
             value={title}
             onChangeText={(text) => { setTitle(text); setErrors(prev => ({ ...prev, title: null })); }}
             icon="bulb-outline"
             error={errors.title}
           />
-          
+
           <View style={styles.inputContainer}>
             <Text style={styles.inputLabel}>Business Sector Domain</Text>
             <TouchableOpacity style={styles.dropdownBtn} onPress={() => setShowDomainSelector(true)}>
@@ -2203,7 +2241,7 @@ function EditProjectScreen({ navigation, route }) {
             </TouchableOpacity>
           </View>
 
-          <AppInput 
+          <AppInput
             label="Funding Target Needed"
             value={budget}
             onChangeText={(text) => { setBudget(text); setErrors(prev => ({ ...prev, budget: null })); }}
@@ -2235,15 +2273,15 @@ function EditProjectScreen({ navigation, route }) {
             {errors.description && <Text style={styles.inputErrorText}>{errors.description}</Text>}
           </View>
 
-          <AppButton 
-            title="Save Project Modifications" 
+          <AppButton
+            title="Save Project Modifications"
             onPress={handleSave}
             style={{ marginTop: 15 }}
             icon="save-outline"
           />
 
-          <AppButton 
-            title="Delete Project Proposal" 
+          <AppButton
+            title="Delete Project Proposal"
             onPress={handleDelete}
             type="danger"
             style={{ marginTop: 12, marginBottom: 40 }}
@@ -2266,7 +2304,7 @@ function EditProjectScreen({ navigation, route }) {
               data={domains}
               keyExtractor={(item) => item}
               renderItem={({ item }) => (
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={[styles.modalSheetItem, domain === item && styles.modalSheetItemActive]}
                   onPress={() => { setDomain(item); setShowDomainSelector(false); }}
                 >
@@ -2292,7 +2330,7 @@ function EditProjectScreen({ navigation, route }) {
               data={phases}
               keyExtractor={(item) => item}
               renderItem={({ item }) => (
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={[styles.modalSheetItem, phase === item && styles.modalSheetItemActive]}
                   onPress={() => { setPhase(item); setShowPhaseSelector(false); }}
                 >
@@ -2336,13 +2374,13 @@ function ChatScreen({ navigation, route }) {
     setTimeout(() => {
       setIsInvestorTyping(false);
       let simulatedResponse = "Sounds very interesting! Let me forward this details to our lead analytical associate and get back to you with calendar slots shortly.";
-      
+
       if (startupSentText.toLowerCase().includes('schedule') || startupSentText.toLowerCase().includes('time') || startupSentText.toLowerCase().includes('call')) {
         simulatedResponse = "Perfect. I will block this Thursday at 2:00 PM EST. Looking forward to our discussion.";
       } else if (startupSentText.toLowerCase().includes('hello') || startupSentText.toLowerCase().includes('hi')) {
         simulatedResponse = `Yes, hello! Glad we connected here. Tell me a bit more about the technical stack and MVP benchmarks.`;
       }
-      
+
       addMessageToChat(chatId, simulatedResponse, 'investor');
     }, 2000);
   };
@@ -2356,7 +2394,7 @@ function ChatScreen({ navigation, route }) {
         <TouchableOpacity style={styles.headerBackBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color="#0F52BA" />
         </TouchableOpacity>
-        
+
         <View style={[styles.chatHeaderAvatar, { backgroundColor: investor.logoColor }]}>
           <Text style={styles.chatHeaderAvatarText}>{investor.avatar}</Text>
         </View>
@@ -2370,12 +2408,12 @@ function ChatScreen({ navigation, route }) {
         </View>
       </View>
 
-      <KeyboardAvoidingView 
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'} 
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
       >
-        <ScrollView 
+        <ScrollView
           ref={scrollViewRef}
           contentContainerStyle={styles.chatMessengerScroll}
           showsVerticalScrollIndicator={false}
@@ -2390,20 +2428,20 @@ function ChatScreen({ navigation, route }) {
           {chat.messages.map((msg) => {
             const isStartup = msg.sender === 'startup';
             return (
-              <View 
-                key={msg.id} 
+              <View
+                key={msg.id}
                 style={[
                   styles.chatBubbleRow,
                   isStartup ? styles.chatBubbleRowStartup : styles.chatBubbleRowInvestor
                 ]}
               >
-                <View 
+                <View
                   style={[
                     styles.chatBubbleBase,
                     isStartup ? styles.chatBubbleStartup : styles.chatBubbleInvestor
                   ]}
                 >
-                  <Text 
+                  <Text
                     style={[
                       styles.chatBubbleText,
                       isStartup ? styles.chatBubbleTextStartup : styles.chatBubbleTextInvestor
@@ -2411,7 +2449,7 @@ function ChatScreen({ navigation, route }) {
                   >
                     {msg.text}
                   </Text>
-                  <Text 
+                  <Text
                     style={[
                       styles.chatBubbleTime,
                       isStartup ? styles.chatBubbleTimeStartup : styles.chatBubbleTimeInvestor
@@ -2443,7 +2481,7 @@ function ChatScreen({ navigation, route }) {
             multiline
             maxHeight={80}
           />
-          <TouchableOpacity 
+          <TouchableOpacity
             style={[styles.chatSendBtn, !typedMessage.trim() && styles.chatSendBtnDisabled]}
             onPress={handleSendMessage}
             disabled={!typedMessage.trim() || isInvestorTyping}
@@ -2456,6 +2494,320 @@ function ChatScreen({ navigation, route }) {
   );
 }
 
+// =================================================================
+function ChatbotScreen({ navigation }) {
+const { chatbotMessages, addMessageToChatbot, language } = useContext(AppContext);
+const [typedMessage, setTypedMessage] = useState('');
+const [isBotTyping, setIsBotTyping] = useState(false);
+const [selectedPdf, setSelectedPdf] = useState(null);
+const scrollViewRef = useRef();
+
+useEffect(() => {
+  setTimeout(() => {
+    scrollViewRef.current?.scrollToEnd({ animated: true });
+  }, 100);
+}, [chatbotMessages, isBotTyping]);
+
+const handleSelectPDF = async () => {
+  try {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: 'application/pdf',
+      copyToCacheDirectory: true,
+    });
+
+    if (!result.canceled) {
+      const asset = result.assets[0];
+      setSelectedPdf({
+        uri: asset.uri,
+        name: asset.name,
+        size: asset.size
+      });
+    }
+  } catch (err) {
+    console.log('Error picking document:', err);
+    Alert.alert(
+      language === 'French' ? 'Erreur de sélection' : 'Selection Error',
+      language === 'French'
+        ? 'Impossible de sélectionner le document PDF.'
+        : 'Failed to select PDF document.'
+    );
+  }
+};
+
+const handleSendMessage = (textToSend) => {
+  const text = textToSend || typedMessage;
+  if (!text.trim() && !selectedPdf) return;
+
+  const attachedPdf = selectedPdf;
+  let messageText = text.trim();
+
+  if (!messageText && attachedPdf) {
+    messageText = language === 'French'
+      ? `📄 Fichier PDF attaché : ${attachedPdf.name}`
+      : `📄 Attached PDF file: ${attachedPdf.name}`;
+  }
+
+  // Call addMessageToChatbot with text and pdf attachment properties
+  addMessageToChatbot(
+    messageText,
+    'startup',
+    attachedPdf?.name,
+    attachedPdf ? formatBytes(attachedPdf.size) : undefined,
+    attachedPdf?.uri
+  );
+
+  setTypedMessage('');
+  setSelectedPdf(null);
+  setIsBotTyping(true);
+
+  setTimeout(() => {
+    setIsBotTyping(false);
+    let reply = "";
+    const query = text.toLowerCase();
+
+    if (attachedPdf) {
+      // High-end PDF document feedback response
+      if (language === 'French') {
+        reply = `Analyse de votre Pitch PDF **"${attachedPdf.name}"** effectuée avec succès. ✨\n\nQualité globale estimée : **88/100** (Excellent potentiel)\n\n🟢 **Points forts identifiés :**\n- Modèle de revenus et d'exploitation extrêmement clair.\n- Volume et potentiel du marché cible (TAM) bien quantifiés.\n- Proposition de valeur structurée avec pertinence.\n\n⚠️ **Pistes d'optimisation stratégiques :**\n1. **Intégrez des critères ESG** : Les investisseurs de premier plan sur Linkedeal (comme *Vertex Climate Ventures*) exigent des données d'impact mesurables (ex. réduction CO2).\n2. **Ventilez le capital demandé** : Précisez par des pourcentages clairs comment les fonds seront alloués (ex. 40% R&D, 30% Commercial, 30% Recrutement).\n\n*Souhaitez-vous que je simule une question de comité d'investissement sur ce document ?*`;
+      } else {
+        reply = `Analysis of your Pitch PDF **"${attachedPdf.name}"** completed successfully. ✨\n\nEstimated global quality score: **88/100** (Excellent potential)\n\n🟢 **Key Strengths Identified:**\n- Highly structured and clear revenue/operating model.\n- Target market size (TAM/SAM) well quantified and realistic.\n- Value proposition is defined with direct relevance.\n\n⚠️ **Strategic Optimization Tips:**\n1. **Incorporate ESG standards**: Climate-first VCs on Linkedeal look for concrete, measurable environmental and resource-efficiency metrics.\n2. **Funding Allocation**: Break down exactly how you will spend the capital in percentages (e.g. 40% Product R&D, 30% Marketing/CAC, 30% Talent Acquisition).\n\n*Would you like me to simulate a challenging VC investment committee question based on this document?*`;
+      }
+    } else {
+      // Standard queries
+      if (language === 'French') {
+        if (query.includes('score') || query.includes('évaluation') || query.includes('évaluer') || query.includes('améliorer')) {
+          reply = "Pour améliorer votre Score d'Évaluation IA :\n\n1. Présentez un modèle commercial clair et hautement évolutif.\n2. Identifiez vos barrières technologiques ou avantages exclusifs.\n3. Fournissez des projections financières réalistes et bien structurées.\n\nVous pouvez modifier les détails de votre projet actif à tout moment pour relancer l'analyse !";
+        } else if (query.includes('invest') || query.includes('investisseur') || query.includes('capital') || query.includes('vc') || query.includes('rencontrer')) {
+          reply = "Linkedeal vous met automatiquement en correspondance avec des investisseurs adaptés à votre secteur et à votre cible.\n\nAllez dans l'onglet 'Capital', choisissez un investisseur, puis cliquez sur 'Request Strategic Meeting'. Cela lui enverra une invitation et débloquera votre chat direct !";
+        } else if (query.includes('pitch') || query.includes('pdf') || query.includes('document') || query.includes('plan')) {
+          reply = "Votre plan d'affaires PDF doit inclure une proposition de valeur forte, une étude de marché claire (TAM/SAM/SOM), une feuille de route produit et l'allocation des fonds demandés. Importez-le lors de la création de projet.";
+        } else if (query.includes('esg') || query.includes('vert') || query.includes('climat') || query.includes('carbone')) {
+          reply = "De nombreux VCs sur Linkedeal (comme Vertex Climate Ventures) se concentrent sur les critères ESG. Mettez en avant l'impact environnemental, l'optimisation des ressources et la réduction d'empreinte carbone.";
+        } else if (query.includes('bonjour') || query.includes('salut') || query.includes('hello')) {
+          reply = "Bonjour fondateur ! 👋 Je suis ravi de vous aider. Posez-moi vos questions sur le financement, la préparation de pitch ou les investisseurs.";
+        } else {
+          reply = "C'est une excellente question ! En tant que conseiller IA, je vous recommande de soigner vos indicateurs de traction client et vos coûts d'acquisition. Je peux aussi vous donner des conseils sur la structure de votre pitch deck.";
+        }
+      } else {
+        if (query.includes('score') || query.includes('evaluation') || query.includes('evaluate') || query.includes('improve')) {
+          reply = "To improve your AI Evaluation Score:\n\n1. Present a clear, highly scalable SaaS or HaaS business model.\n2. Detail your competitive barriers (IP, proprietary data, exclusive tech).\n3. Provide realistic, data-backed financial forecasts and milestones.\n\nYou can edit your active project specifications anytime to trigger a new scan!";
+        } else if (query.includes('invest') || query.includes('investior') || query.includes('investor') || query.includes('capital') || query.includes('vc') || query.includes('meet')) {
+          reply = "Linkedeal matches you automatically with active VCs based on your sector focus and budget target.\n\nNavigate to the 'Capital' tab, select an investor profile, and tap 'Request Strategic Meeting'. This notifies the representative and unlocks your mutual direct chat inbox!";
+        } else if (query.includes('pitch') || query.includes('pdf') || query.includes('document') || query.includes('plan')) {
+          reply = "Your pitch business plan PDF should cover your problem/solution fit, market sizing (TAM/SAM/SOM), product milestone roadmap, and clear funding allocations. Upload it during the project creation wizard.";
+        } else if (query.includes('esg') || query.includes('green') || query.includes('climate') || query.includes('carbon')) {
+          reply = "ESG compliance is a major matching metric on Linkedeal. Highlight measurable metrics like carbon-offset potential, resource efficiency, and sustainable supply chains to attract climate-first VCs.";
+        } else if (query.includes('hello') || query.includes('hi') || query.includes('hey')) {
+          reply = "Hello founder! 👋 I am ready to support your venture fundraising journey. Ask me any question about the platform, pitching, or securing investment.";
+        } else {
+          reply = "That's a vital question! As your AI Co-pilot, I recommend focusing on demonstrating clear early customer traction metrics and solid unit economics to capture VC attention. Let me know if you want pitch structure tips!";
+        }
+      }
+    }
+
+    addMessageToChatbot(reply, 'bot');
+  }, 2000);
+};
+
+const suggestions = language === 'French' ? [
+  { label: "💡 Améliorer mon score IA", query: "Comment améliorer mon score IA ?" },
+  { label: "📈 Matcher des investisseurs", query: "Comment matcher avec des investisseurs ?" },
+  { label: "📋 Conseils pour le pitch", query: "Quels sont les indispensables du pitch PDF ?" },
+  { label: "🌱 Critères ESG", query: "Comment intégrer les critères ESG ?" }
+] : [
+  { label: "💡 Improve my AI score", query: "How can I improve my AI score?" },
+  { label: "📈 Match with VCs", query: "How do I match and start chats with VCs?" },
+  { label: "📋 Pitch deck essentials", query: "What are the essentials for my business plan PDF?" },
+  { label: "🌱 ESG standards", query: "How do ESG metrics impact my matchmaking?" }
+];
+
+return (
+  <SafeAreaView style={styles.safeContainer}>
+    <ExpoStatusBar style="dark" />
+    <View style={styles.chatHeader}>
+      <TouchableOpacity style={styles.headerBackBtn} onPress={() => navigation.goBack()}>
+        <Ionicons name="arrow-back" size={24} color="#0F52BA" />
+      </TouchableOpacity>
+
+      <View style={[styles.chatHeaderAvatar, { backgroundColor: '#1E293B' }]}>
+        <Ionicons name="hardware-chip" size={20} color="#10B981" />
+      </View>
+
+      <View style={{ flex: 1, marginLeft: 10 }}>
+        <Text style={styles.chatHeaderName}>Linkedeal AI Co-Pilot</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={styles.activeDotIndicatorSmall} />
+          <Text style={styles.chatHeaderSubText}>Active Assistant • Online</Text>
+        </View>
+      </View>
+    </View>
+
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={{ flex: 1 }}
+    >
+      <ScrollView
+        ref={scrollViewRef}
+        contentContainerStyle={[styles.chatMessengerScroll, { paddingBottom: 16 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={[styles.safetyDisclaimerChat, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
+          <Ionicons name="sparkles" size={14} color="#0F52BA" style={{ marginRight: 4 }} />
+          <Text style={[styles.safetyDisclaimerChatText, { color: '#1E40AF' }]}>
+            {language === 'French' ? "Conseils stratégiques automatisés pour fondateurs." : "Automated venture advisory session."}
+          </Text>
+        </View>
+
+        {chatbotMessages.map((msg) => {
+          const isStartup = msg.sender === 'startup';
+          return (
+            <View
+              key={msg.id}
+              style={[
+                styles.chatBubbleRow,
+                isStartup ? styles.chatBubbleRowStartup : styles.chatBubbleRowInvestor
+              ]}
+            >
+              <View
+                style={[
+                  styles.chatBubbleBase,
+                  isStartup ? styles.chatBubbleStartup : styles.chatBubbleInvestor
+                ]}
+              >
+                {msg.pdfName && (
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => Alert.alert(
+                      language === 'French' ? 'Visualiseur PDF' : 'PDF Viewer',
+                      `${language === 'French' ? 'Ouverture du document' : 'Opening document'} : ${msg.pdfName}`
+                    )}
+                    style={[
+                      styles.pdfCardInBubble,
+                      isStartup ? styles.pdfCardInBubbleStartup : styles.pdfCardInBubbleBot
+                    ]}
+                  >
+                    <Ionicons name="document-text" size={24} color={isStartup ? '#FFFFFF' : '#EF4444'} style={{ marginRight: 8 }} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.pdfCardTitle, isStartup ? styles.pdfCardTitleStartup : styles.pdfCardTitleBot]} numberOfLines={1}>
+                        {msg.pdfName}
+                      </Text>
+                      {msg.pdfSize && (
+                        <Text style={[styles.pdfCardSubtitle, isStartup ? styles.pdfCardSubtitleStartup : styles.pdfCardSubtitleBot]}>
+                          {msg.pdfSize}
+                        </Text>
+                      )}
+                    </View>
+                    <Ionicons name="eye-outline" size={16} color={isStartup ? '#93C5FD' : '#0F52BA'} style={{ marginLeft: 6 }} />
+                  </TouchableOpacity>
+                )}
+                <Text
+                  style={[
+                    styles.chatBubbleText,
+                    isStartup ? styles.chatBubbleTextStartup : styles.chatBubbleTextInvestor
+                  ]}
+                >
+                  {msg.text}
+                </Text>
+                <Text
+                  style={[
+                    styles.chatBubbleTime,
+                    isStartup ? styles.chatBubbleTimeStartup : styles.chatBubbleTimeInvestor
+                  ]}
+                >
+                  {msg.time}
+                </Text>
+              </View>
+            </View>
+          );
+        })}
+
+        {isBotTyping && (
+          <View style={styles.chatBubbleRow}>
+            <View style={[styles.chatBubbleBase, styles.chatBubbleInvestor, { paddingVertical: 8, paddingHorizontal: 16 }]}>
+              <Text style={styles.typingIndicatorText}>AI Co-Pilot is drafting response...</Text>
+            </View>
+          </View>
+        )}
+      </ScrollView>
+
+      <View style={{ backgroundColor: '#F8FAFC', borderTopWidth: 1, borderColor: '#E2E8F0', paddingVertical: 8 }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 12, gap: 8 }}
+        >
+          {suggestions.map((s, idx) => (
+            <TouchableOpacity
+              key={idx}
+              style={{
+                backgroundColor: '#FFFFFF',
+                borderWidth: 1,
+                borderColor: '#DBEAFE',
+                borderRadius: 16,
+                paddingVertical: 6,
+                paddingHorizontal: 12,
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 1 },
+                shadowOpacity: 0.05,
+                shadowRadius: 2,
+                elevation: 1,
+              }}
+              onPress={() => handleSendMessage(s.query)}
+              disabled={isBotTyping}
+            >
+              <Text style={{ fontSize: 12, fontWeight: '600', color: '#0F52BA' }}>{s.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
+
+      {/* Selected PDF Attachment Preview */}
+      {selectedPdf && (
+        <View style={styles.pdfPreviewBar}>
+          <View style={styles.pdfPreviewIconCircle}>
+            <Ionicons name="document-text" size={20} color="#0F52BA" />
+          </View>
+          <View style={{ flex: 1, marginLeft: 10 }}>
+            <Text style={styles.pdfPreviewName} numberOfLines={1}>{selectedPdf.name}</Text>
+            <Text style={styles.pdfPreviewSize}>{formatBytes(selectedPdf.size)} • Ready to send & scan</Text>
+          </View>
+          <TouchableOpacity style={styles.pdfPreviewClose} onPress={() => setSelectedPdf(null)}>
+            <Ionicons name="close" size={18} color="#64748B" />
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <View style={styles.chatInputBar}>
+        <TouchableOpacity
+          style={styles.chatAttachmentBtn}
+          onPress={handleSelectPDF}
+          disabled={isBotTyping}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="attach" size={24} color="#0F52BA" />
+        </TouchableOpacity>
+        <TextInput
+          style={styles.chatInputText}
+          placeholder={language === 'French' ? "Posez une question ou joignez un PDF..." : "Ask a question or attach a PDF..."}
+          placeholderTextColor="#94A3B8"
+          value={typedMessage}
+          onChangeText={setTypedMessage}
+          multiline
+          maxHeight={80}
+        />
+        <TouchableOpacity
+          style={[styles.chatSendBtn, !(typedMessage.trim() || selectedPdf) && styles.chatSendBtnDisabled]}
+          onPress={() => handleSendMessage()}
+          disabled={!(typedMessage.trim() || selectedPdf) || isBotTyping}
+        >
+          <Ionicons name="send" size={18} color="#FFFFFF" />
+        </TouchableOpacity>
+      </View>
+    </KeyboardAvoidingView>
+  </SafeAreaView>
+);
+}
+
 // 12. STARTUP PROFILE SCREEN
 function StartupProfileScreen({ navigation }) {
   const { profile, totalProjects } = useContext(AppContext);
@@ -2464,9 +2816,9 @@ function StartupProfileScreen({ navigation }) {
     <SafeAreaView style={styles.safeContainer}>
       <ExpoStatusBar style="dark" />
       <AppHeader title="Corporate Identity" navigation={navigation} showBack={true} />
-      
+
       <ScrollView contentContainerStyle={styles.detailScrollContent} showsVerticalScrollIndicator={false}>
-        
+
         <AppCard style={styles.profileHeroCard}>
           <View style={styles.profileHeroAvatarCircle}>
             <Text style={styles.profileHeroAvatarText}>{profile.name.substring(0, 2).toUpperCase()}</Text>
@@ -2504,7 +2856,7 @@ function StartupProfileScreen({ navigation }) {
             <Text style={styles.metaDetailValue}>{profile.founder}</Text>
           </View>
           <View style={styles.dividerLine} />
-          
+
           <View style={styles.metaDetailRow}>
             <Text style={styles.metaDetailLabel}>CORPORATE EMAIL</Text>
             <Text style={styles.metaDetailValue}>{profile.email}</Text>
@@ -2522,8 +2874,8 @@ function StartupProfileScreen({ navigation }) {
           <Text style={styles.descriptionParagraph}>{profile.bio}</Text>
         </AppCard>
 
-        <AppButton 
-          title="Return to Settings to Edit" 
+        <AppButton
+          title="Return to Settings to Edit"
           onPress={() => navigation.goBack()}
           type="outline"
           style={{ marginVertical: 20 }}
@@ -2559,7 +2911,7 @@ function NotificationsScreen({ navigation }) {
     <SafeAreaView style={styles.safeContainer}>
       <ExpoStatusBar style="dark" />
       <AppHeader title="System Alerts" navigation={navigation} showBack={true} showNotif={false} />
-      
+
       <View style={styles.notificationsHeadingRow}>
         <TouchableOpacity onPress={markAllNotificationsAsRead} disabled={notifications.length === 0}>
           <Text style={[styles.notifActionLink, notifications.length === 0 && styles.notifActionDisabled]}>Mark all read</Text>
@@ -2583,7 +2935,7 @@ function NotificationsScreen({ navigation }) {
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.listScrollContent}
             renderItem={({ item }) => (
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={[styles.notifCard, !item.read && styles.notifCardUnread]}
                 onPress={() => markNotificationAsRead(item.id)}
                 activeOpacity={0.8}
@@ -2591,7 +2943,7 @@ function NotificationsScreen({ navigation }) {
                 <View style={[styles.notifIconCircle, { backgroundColor: getNotifColor(item.type) + '15' }]}>
                   <Ionicons name={getNotifIcon(item.type)} size={20} color={getNotifColor(item.type)} />
                 </View>
-                
+
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <View style={styles.notifMetaRow}>
                     <Text style={[styles.notifTitle, !item.read && styles.notifTitleUnread]}>{item.title}</Text>
@@ -2599,7 +2951,7 @@ function NotificationsScreen({ navigation }) {
                   </View>
                   <Text style={styles.notifMessageText}>{item.message}</Text>
                 </View>
-                
+
                 {!item.read && <View style={styles.unreadDotIndicator} />}
               </TouchableOpacity>
             )}
@@ -2620,7 +2972,7 @@ function NavigationFlow() {
   const { isLoggedIn } = useContext(AppContext);
 
   return (
-    <Stack.Navigator 
+    <Stack.Navigator
       initialRouteName={isLoggedIn ? "Main" : "Welcome"}
       screenOptions={{
         headerShown: false,
@@ -2637,6 +2989,7 @@ function NavigationFlow() {
       <Stack.Screen name="AIScore" component={AIScoreScreen} />
       <Stack.Screen name="EditProject" component={EditProjectScreen} />
       <Stack.Screen name="ChatScreen" component={ChatScreen} />
+      <Stack.Screen name="Chatbot" component={ChatbotScreen} />
       <Stack.Screen name="Profile" component={StartupProfileScreen} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
     </Stack.Navigator>
@@ -2679,7 +3032,7 @@ const styles = StyleSheet.create({
   chatbotFloat: {
     position: 'absolute',
     right: 20,
-    top: 320,
+    bottom: 20,
     width: 60,
     height: 60,
     borderRadius: 30,
@@ -3187,4 +3540,90 @@ const styles = StyleSheet.create({
   langSelectBtnText: { fontSize: 11, fontWeight: '800', color: '#64748B' },
   langSelectBtnTextActive: { color: '#FFFFFF' },
   passwordFeedbackText: { fontSize: 12, fontWeight: '700', color: '#10B981', marginTop: 10, textAlign: 'center' },
+  chatAttachmentBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 8,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  pdfPreviewBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EFF6FF',
+    borderTopWidth: 1,
+    borderColor: '#DBEAFE',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+  pdfPreviewIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+  },
+  pdfPreviewName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1E3A8A',
+  },
+  pdfPreviewSize: {
+    fontSize: 11,
+    color: '#3B82F6',
+    marginTop: 2,
+  },
+  pdfPreviewClose: {
+    padding: 6,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  pdfCardInBubble: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 8,
+    borderWidth: 1,
+    width: '100%',
+    minWidth: 180,
+    maxWidth: 240,
+  },
+  pdfCardInBubbleStartup: {
+    backgroundColor: '#0D47A1',
+    borderColor: '#1565C0',
+  },
+  pdfCardInBubbleBot: {
+    backgroundColor: '#F8FAFC',
+    borderColor: '#E2E8F0',
+  },
+  pdfCardTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  pdfCardTitleStartup: {
+    color: '#FFFFFF',
+  },
+  pdfCardTitleBot: {
+    color: '#1E293B',
+  },
+  pdfCardSubtitle: {
+    fontSize: 10,
+    marginTop: 2,
+  },
+  pdfCardSubtitleStartup: {
+    color: '#93C5FD',
+  },
+  pdfCardSubtitleBot: {
+    color: '#64748B',
+  },
 });
